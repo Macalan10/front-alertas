@@ -135,9 +135,13 @@ if(!supported){state('bad','Tu navegador no admite alertas','Probá con Chrome e
 if(!configured){state('warn','Configuración pendiente','Falta conectar la app con el servicio de envío de alertas.');$('bOn').disabled=true;return}
 state('','Alertas desactivadas','Tocá el botón para empezar a recibirlas.');
 window.OneSignalDeferred=window.OneSignalDeferred||[];
+function diag(t){let d=$('diag');if(!d){d=document.createElement('small');d.id='diag';d.style.cssText='display:block;margin-top:10px;opacity:.55;font-size:11px;word-break:break-all';$('stD').parentNode.append(d)}d.textContent=t}
+window.addEventListener('error',e=>diag('Error: '+(e.message||e)));
+window.addEventListener('unhandledrejection',e=>diag('Error: '+((e.reason&&e.reason.message)||e.reason)));
 OneSignalDeferred.push(async function(OneSignal){
- await OneSignal.init({appId:CFG.appId,serviceWorkerPath:base.replace(/^\//,'')+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true});
+ try{await OneSignal.init({appId:CFG.appId,serviceWorkerPath:base.replace(/^\//,'')+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})}catch(e){diag('Error al iniciar: '+(e&&e.message||e));return}
  function sync(){
+  const ps=OneSignal.User.PushSubscription;diag('ID: '+(ps.id||'sin registrar')+(ps.token?' · token OK':' · sin token'));
   const perm=OneSignal.Notifications.permissionNative;const on=OneSignal.User.PushSubscription.optedIn;
   $('orb').classList.toggle('on',!!on);
   if(perm==='denied'){state('bad','Las notificaciones están bloqueadas','Activalas desde la configuración para recibir las alertas.');show('bOn',false);show('denied',true);return}
@@ -145,7 +149,7 @@ OneSignalDeferred.push(async function(OneSignal){
   if(on){state('ok','Alertas activadas','Listo. Te avisamos apenas haya novedades.');$('bOn').textContent='Desactivar alertas';$('bOn').className='btn sec';show('bOn',true)}
   else{state('','Alertas desactivadas','Tocá el botón para empezar a recibirlas.');$('bOn').textContent='Activar alertas';$('bOn').className='btn';show('bOn',true)}
  }
- $('bOn').onclick=async()=>{$('bOn').disabled=true;try{if(OneSignal.User.PushSubscription.optedIn){await OneSignal.User.PushSubscription.optOut()}else{if(OneSignal.Notifications.permissionNative!=='granted')await OneSignal.Notifications.requestPermission();await OneSignal.User.PushSubscription.optIn()}}catch(e){}$('bOn').disabled=false;sync()};
+ $('bOn').onclick=async()=>{$('bOn').disabled=true;try{if(OneSignal.User.PushSubscription.optedIn){await OneSignal.User.PushSubscription.optOut()}else{if(OneSignal.Notifications.permissionNative!=='granted')await OneSignal.Notifications.requestPermission();await OneSignal.User.PushSubscription.optIn()}}catch(e){diag('Error: '+(e&&e.message||e))}$('bOn').disabled=false;sync()};
  OneSignal.User.PushSubscription.addEventListener('change',sync);
  OneSignal.Notifications.addEventListener('permissionChange',sync);
  OneSignal.Notifications.addEventListener('foregroundWillDisplay',e=>add(e.notification));
