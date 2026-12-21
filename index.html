@@ -39,6 +39,8 @@ h1{margin-top:24px;font-size:34px;line-height:1.08;font-weight:800;letter-spacin
 .dot.ok{background:var(--pos);box-shadow:0 0 12px var(--pos)}.dot.warn{background:#ff9f5a}.dot.bad{background:var(--neg)}
 .st b{font-size:17px}.st small{display:block;color:var(--mut);font-size:14px;margin-top:2px;line-height:1.4}
 .btn{width:100%;margin-top:16px;border:0;border-radius:999px;padding:17px 22px;font:700 17px Inter,system-ui,sans-serif;color:#fff;background:radial-gradient(circle at 50% 0%,var(--m1),var(--m2) 55%,#8a2ccc);box-shadow:0 10px 34px rgba(184,77,240,.45);cursor:pointer;min-height:54px}
+.mail{margin-top:16px}.mail label{display:block;font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px}.mail input{width:100%;background:#0f0818;border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;font:500 16px Inter,system-ui,sans-serif;color:var(--ink);outline:none}.mail input:focus{border-color:var(--m2)}.mail.err input{border-color:var(--neg)}.mail small{display:block;margin-top:7px;font-size:12.5px;color:var(--mut);line-height:1.4}.mail.err small{color:var(--neg)}
+.mailok{margin-top:14px;font-size:13.5px;color:var(--mut);word-break:break-all}.mailok b{color:var(--ink)}.mailok a{color:var(--m1);font-weight:700;text-decoration:none}
 .btn:active{transform:scale(.98)}
 .btn.sec{background:transparent;border:1.5px solid var(--line);box-shadow:none;color:var(--ink);font-weight:600}
 .btn[disabled]{opacity:.5}
@@ -73,6 +75,8 @@ footer a{color:var(--m1);text-decoration:none;font-weight:600}
 
 <section class="card" aria-live="polite">
 <div class="st"><span class="dot" id="dot"></span><div><b id="stT">Preparando…</b><small id="stD">Un segundo.</small></div></div>
+<div class="mail hide" id="mailBox"><label for="mail">Tu mail de Front</label><input id="mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nombre@mail.com"><small id="mailH">Usá el mismo mail de tu suscripción a Front Plus.</small></div>
+<div class="mailok hide" id="mailOk">Asociado a <b id="mailV"></b> · <a href="#" id="mailCh">Cambiar</a></div>
 <button class="btn" id="bOn" type="button">Activar alertas</button>
 <button class="btn sec hide" id="bInstall" type="button">Instalar la app en el celular</button>
 <div id="ios" class="hide">
@@ -140,15 +144,29 @@ window.addEventListener('error',e=>diag('Error: '+(e.message||e)));
 window.addEventListener('unhandledrejection',e=>diag('Error: '+((e.reason&&e.reason.message)||e.reason)));
 OneSignalDeferred.push(async function(OneSignal){
  try{await OneSignal.init({appId:CFG.appId,serviceWorkerPath:base.replace(/^\//,'')+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})}catch(e){diag('Error al iniciar: '+(e&&e.message||e));return}
+ const getM=()=>{try{return localStorage.getItem('fa-mail')||''}catch(e){return ''}},setM=v=>{try{v?localStorage.setItem('fa-mail',v):localStorage.removeItem('fa-mail')}catch(e){}};
+ const okMail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
  function sync(){
   const perm=OneSignal.Notifications.permissionNative;const on=OneSignal.User.PushSubscription.optedIn;
   $('orb').classList.toggle('on',!!on);
   if(perm==='denied'){state('bad','Las notificaciones están bloqueadas','Activalas desde la configuración para recibir las alertas.');show('bOn',false);show('denied',true);return}
   show('denied',false);
-  if(on){state('ok','Alertas activadas','Listo. Te avisamos apenas haya novedades.');$('bOn').textContent='Desactivar alertas';$('bOn').className='btn sec';show('bOn',true)}
+  const m=getM();show('mailBox',!m);show('mailOk',!!m&&on);$('mailV').textContent=m;
+  if(on&&!m){state('warn','Falta tu mail','Escribí tu mail de Front para seguir recibiendo las alertas de Plus.');$('bOn').textContent='Guardar mail';$('bOn').className='btn';show('bOn',true)}
+  else if(on){state('ok','Alertas activadas','Listo. Te avisamos apenas haya novedades.');$('bOn').textContent='Desactivar alertas';$('bOn').className='btn sec';show('bOn',true)}
   else{state('','Alertas desactivadas','Tocá el botón para empezar a recibirlas.');$('bOn').textContent='Activar alertas';$('bOn').className='btn';show('bOn',true)}
  }
- $('bOn').onclick=async()=>{$('bOn').disabled=true;try{if(OneSignal.User.PushSubscription.optedIn){await OneSignal.User.PushSubscription.optOut()}else{if(OneSignal.Notifications.permissionNative!=='granted')await OneSignal.Notifications.requestPermission();await OneSignal.User.PushSubscription.optIn()}}catch(e){diag('Error: '+(e&&e.message||e))}$('bOn').disabled=false;sync()};
+ $('bOn').onclick=async()=>{const box=$('mailBox');let m=getM();
+  if(!box.classList.contains('hide')){const v=$('mail').value.trim().toLowerCase();if(!okMail(v)){box.classList.add('err');$('mailH').textContent='Revisá el mail: parece que está incompleto.';$('mail').focus();return}box.classList.remove('err');$('mailH').textContent='Usá el mismo mail de tu suscripción a Front Plus.';m=v}
+  $('bOn').disabled=true;
+  try{const was=OneSignal.User.PushSubscription.optedIn;
+   if(m&&m!==getM()){await OneSignal.login(m);setM(m)}
+   if(!was){if(OneSignal.Notifications.permissionNative!=='granted')await OneSignal.Notifications.requestPermission();await OneSignal.User.PushSubscription.optIn()}
+   else if(box.classList.contains('hide')){await OneSignal.User.PushSubscription.optOut()}
+  }catch(e){diag('Error: '+(e&&e.message||e))}
+  $('bOn').disabled=false;sync()};
+ $('mailCh').onclick=e=>{e.preventDefault();$('mail').value=getM();setM('');sync();$('mail').focus()};
+ $('mail').addEventListener('keydown',e=>{if(e.key==='Enter')$('bOn').click()});
  OneSignal.User.PushSubscription.addEventListener('change',sync);
  OneSignal.Notifications.addEventListener('permissionChange',sync);
  OneSignal.Notifications.addEventListener('foregroundWillDisplay',e=>add(e.notification));
